@@ -18,3 +18,4 @@ preview/.build/
 
 # Local app candidates and rollback copies
 build/
+.build-sparkle.*/

@@ -22,6 +22,14 @@ Open a blank note. Press **Control + Fn (Globe)** and let go. Say "Pick up coffe
 
 The bird in your menu bar lets you pause dictation or open Studio.
 
+### Mac updates
+
+Open the bird in the menu bar. Choose **Check for Updates…** or select the version shown there. Finish dictating and save or cancel any phrase edits first. If you installed Parrot with Terminal, keep using the [Terminal installer](docs/guide.md#macos-install).
+
+The next Finder release checks GitHub for updates. Turn off **Check Automatically** in the menu if you prefer. You choose when to install. If you installed an older Finder ZIP, download the new ZIP once it appears here, quit Parrot and replace it in Applications.
+
+[How Mac releases are signed](docs/mac-updates.md)
+
 ## Windows download and open
 
 For Windows 11 on a 64-bit Intel or AMD PC. The [Windows preview](https://github.com/willmather95/parrot/releases/download/windows-v0.2.1/parrot-windows-x64-preview.zip) is unsigned and includes the speech model. If your PC blocks it, leave security settings on.

@@ -29,6 +29,9 @@ jobs:
           bash scripts/tests/test-install-paths.sh
           git diff --exit-code -- Package.resolved
 
+      - name: Build the Sparkle-enabled Mac bundle
+        run: scripts/build-mac-release.sh dist
+
   windows:
     runs-on: windows-2022
     timeout-minutes: 30

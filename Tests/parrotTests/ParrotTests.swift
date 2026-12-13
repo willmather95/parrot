@@ -186,8 +186,11 @@ private final class FakeDictationDeliveryGuard: DictationDeliveryGuard {
     let first = DeliveryGuard(originalFocus: nil, uiGeneration: 1)
     let second = DeliveryGuard(originalFocus: nil, uiGeneration: 2)
 
+    #expect(!store.hasPendingAudio)
     store.begin(first)
+    #expect(store.hasPendingAudio)
     #expect(store.releaseCurrent() === first)
+    #expect(store.hasPendingAudio)
 
     store.begin(second)
     #expect(first.uiGeneration == 1)
@@ -195,6 +198,9 @@ private final class FakeDictationDeliveryGuard: DictationDeliveryGuard {
 
     store.remove(first)
     #expect(store.releaseCurrent() === second)
+    #expect(store.hasPendingAudio)
+    store.remove(second)
+    #expect(!store.hasPendingAudio)
 }
 
 @Test func interactionGenerationOnlyAcceptsLatest() {
@@ -710,4 +716,29 @@ private final class FakeDictationDeliveryGuard: DictationDeliveryGuard {
                  "parrot-warmup-0-\(id)", "parrot-audio--123-\(id)", "parrot-audio-123-\(id)-copy"] {
         #expect(ParakeetTranscriber.temporaryInferenceOwnerPID(from: name) == nil)
     }
+}
+
+@Test @MainActor func finderProtectsWorkEvenWithoutAnUpdaterCallback() {
+    let guardrail = FinderQuitGuard()
+    let app = NSApplication.shared
+    #expect(guardrail.applicationShouldTerminate(app) == .terminateNow)
+    guardrail.hasAudio = { true }
+    #expect(guardrail.applicationShouldTerminate(app) == .terminateCancel)
+    guardrail.hasAudio = { false }
+    guardrail.hasDraft = { true }
+    #expect(guardrail.applicationShouldTerminate(app) == .terminateCancel)
+    guardrail.hasDraft = { false }
+    #expect(guardrail.applicationShouldTerminate(app) == .terminateNow)
+}
+
+@Test func finderUpdaterExcludesManagedInstallations() throws {
+    let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let agents = home.appendingPathComponent("Library/LaunchAgents")
+    try FileManager.default.createDirectory(at: agents, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: home) }
+    #expect(FinderSetup.allowsFinderUpdates(guided: true, supervised: false, home: home))
+    #expect(!FinderSetup.allowsFinderUpdates(guided: false, supervised: false, home: home))
+    #expect(!FinderSetup.allowsFinderUpdates(guided: true, supervised: true, home: home))
+    try Data().write(to: agents.appendingPathComponent("com.digimata.parrot.plist"))
+    #expect(!FinderSetup.allowsFinderUpdates(guided: true, supervised: false, home: home))
 }

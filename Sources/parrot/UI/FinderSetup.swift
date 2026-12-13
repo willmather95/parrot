@@ -10,6 +10,21 @@ enum FinderSetup {
         isApp && !hasTerminal && arguments.allSatisfy { $0.hasPrefix("-psn_") }
     }
 
+    static func allowsFinderUpdates(guided: Bool, supervised: Bool,
+                                    home: URL = FileManager.default.homeDirectoryForCurrentUser) -> Bool {
+        guard guided, !supervised else { return false }
+        let agent = home.appendingPathComponent("Library/LaunchAgents")
+            .appendingPathComponent(ParrotLoginService.bundleIdentifier + ".plist")
+        do {
+            _ = try FileManager.default.attributesOfItem(atPath: agent.path)
+            return false
+        } catch CocoaError.fileReadNoSuchFile {
+            return true
+        } catch {
+            return false
+        }
+    }
+
     enum Step: Equatable {
         case accessibility, requestMicrophone, microphoneSettings, microphoneUnavailable
         case globe, confirmGlobe, hotkey, ready
@@ -152,5 +167,26 @@ enum FinderSetup {
         start { result.store($0) }
         guard alert.runModal() == .stop, let outcome = result.load() else { throw ExitCode.success }
         try outcome.get()
+    }
+}
+
+/// Sparkle can skip its postponement hook when resuming an earlier installation.
+/// Check again at the actual termination boundary, including an ordinary Finder quit.
+@MainActor
+final class FinderQuitGuard: NSObject, NSApplicationDelegate {
+    var hasAudio: () -> Bool = { false }
+    var hasDraft: () -> Bool = { false }
+    var onBlocked: () -> Void = {}
+
+    var reason: String? {
+        if hasAudio() { return "Finish dictating before updating" }
+        if hasDraft() { return "Save or cancel Studio edits first" }
+        return nil
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard reason != nil else { return .terminateNow }
+        onBlocked()
+        return .terminateCancel
     }
 }

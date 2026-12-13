@@ -252,6 +252,13 @@ final class DeliveryGuardStore {
     private var current: DeliveryGuard?
     private var pending = [DeliveryGuard]()
 
+    // Includes current capture and every queued transcript until delivery finishes.
+    var hasPendingAudio: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return !pending.isEmpty
+    }
+
     func begin(_ guardToTrack: DeliveryGuard) {
         lock.lock()
         defer { lock.unlock() }
