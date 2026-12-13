@@ -9,7 +9,7 @@ struct Parrot: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "parrot",
         abstract: "Minimal macOS dictation daemon. Press Control + Fn/Globe to record; press again to stop.",
-        version: "0.1.8",
+        version: "0.1.9",
         subcommands: [Run.self, Setup.self, Doctor.self, Models.self, Install.self, LoginLauncher.self],
         defaultSubcommand: Run.self
     )
@@ -158,8 +158,14 @@ struct Run: ParsableCommand {
             }
             NSApp.terminate(nil)
         }
+        let deliveryGuards = DeliveryGuardStore()
         let menuBar = MainActor.assumeIsolated {
-            MenuBarController(modelID: chosenModel.id, onQuit: requestQuit)
+            MenuBarController(
+                modelID: chosenModel.id,
+                finderUpdates: FinderSetup.allowsFinderUpdates(guided: guided, supervised: loginQuitToken != nil),
+                hasPendingAudio: { deliveryGuards.hasPendingAudio },
+                onQuit: requestQuit
+            )
         }
         MainActor.assumeIsolated {
             var loadedPreferences = DictationPreferences.empty
@@ -190,7 +196,6 @@ struct Run: ParsableCommand {
             throw ExitCode(1)
         }
         FileHandle.standardError.write(Data("ui ready · menu bar status item available\n".utf8))
-        let deliveryGuards = DeliveryGuardStore()
         let interactionGenerations = InteractionGenerationStore()
         let toggleState = DictationToggleState()
         let recordingLimit = RecordingLimitScheduler()
@@ -407,6 +412,7 @@ struct Run: ParsableCommand {
                 DispatchQueue.main.async {
                     switch event {
                     case .toggleRequested(let observedAt):
+                        guard !menuBar.installingUpdate else { NSSound.beep(); return }
                         switch toggleState.toggle(observedAt: observedAt) {
                     case .start:
                         let uiGeneration = interactionGenerations.advance()

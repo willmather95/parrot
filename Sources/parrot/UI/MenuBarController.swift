@@ -5,7 +5,26 @@ import SwiftUI
 /// a glance and provides the only persistent control surface for the daemon
 /// (since we run as `.accessory` - no dock icon, no main window).
 @MainActor
-final class MenuBarController {
+final class MenuBarController: NSObject, NSMenuDelegate {
+    #if BUNDLED_UPDATES
+    private var updates: MacUpdates?
+    private let quitGuard = FinderQuitGuard()
+    #endif
+
+    var installingUpdate: Bool {
+        #if BUNDLED_UPDATES
+        return updates?.restarting == true
+        #else
+        return false
+        #endif
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        #if BUNDLED_UPDATES
+        updates?.refresh()
+        #endif
+    }
+
     private let statusItem: NSStatusItem
     private let stateLabel: NSMenuItem
     private let dictationItem: NSMenuItem
@@ -20,12 +39,14 @@ final class MenuBarController {
 
     init(
         modelID: String,
+        finderUpdates: Bool = false,
+        hasPendingAudio: @escaping () -> Bool = { false },
         onQuit: @escaping @MainActor () -> Void = { NSApp.terminate(nil) }
     ) {
         self.modelID = modelID
         self.onQuit = onQuit
         self.studioModel = StudioModel(modelID: modelID)
-        self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
 
         let menu = NSMenu()
         menu.autoenablesItems = false
@@ -39,6 +60,7 @@ final class MenuBarController {
         menu.addItem(stateLabel)
 
         dictationItem = NSMenuItem(title: "Dictation", action: #selector(toggleDictationClicked), keyEquivalent: "")
+        super.init()
         dictationItem.target = self
         dictationItem.state = .on
         menu.addItem(dictationItem)
@@ -55,6 +77,24 @@ final class MenuBarController {
         menu.addItem(studio)
 
         menu.addItem(.separator())
+
+        #if BUNDLED_UPDATES
+        // Sparkle relaunches via Finder. A supervised CLI session must keep its login token.
+        if finderUpdates && NSApp.delegate == nil {
+            let updater = MacUpdates()
+            updates = updater
+            menu.delegate = self
+            quitGuard.hasAudio = hasPendingAudio
+            quitGuard.hasDraft = { [weak self] in self?.studioModel.drafts.isEmpty == false }
+            quitGuard.onBlocked = { [weak updater, weak self] in
+                updater?.cancelRestart()
+                if !hasPendingAudio() { self?.openStudioClicked() }
+                NSSound.beep()
+            }
+            NSApp.delegate = quitGuard
+            updater.attach(to: menu) { [weak quitGuard] in quitGuard?.reason }
+        }
+        #endif
 
         let quit = NSMenuItem(
             title: "Quit parrot",
