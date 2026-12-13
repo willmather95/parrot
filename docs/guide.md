@@ -60,7 +60,7 @@ For a per-user installation without administrator access, the installer also sup
 
 ### Downloaded the ZIP instead?
 
-The [0.1.8 ZIP](https://github.com/willmather95/parrot/releases/download/v0.1.8/Parrot-0.1.8-Mac.zip) includes a setup guide when opened from Applications. Older ZIPs skip this step. If you installed with Terminal, use the same installer to update.
+The [0.1.9 ZIP](https://github.com/willmather95/parrot/releases/download/v0.1.9/Parrot-0.1.9-Mac.zip) includes setup and checks for updates. If you installed an earlier ZIP, quit Parrot and replace it in Applications once. For future updates, click the bird and choose **Check for Updates…**. If you installed with Terminal, keep using the same installer.
 
 Apple hasn't notarized Parrot. **Stop if your Mac reports malware, damage or a work policy block.** If the only warning is that Apple can't verify the developer or check the app, [read Apple's guide](https://support.apple.com/en-us/102445). Only if you trust the source, try opening the app once, then go to **System Settings → Privacy & Security → Open Anyway**.
 

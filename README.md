@@ -2,7 +2,7 @@
 
 Speak a sentence. Get the words in your notes. Parrot turns speech into text on your computer, for free.
 
-**[Download for Mac](https://github.com/willmather95/parrot/releases/download/v0.1.8/Parrot-0.1.8-Mac.zip)** · **[Download for Windows](https://github.com/willmather95/parrot/releases/download/windows-v0.2.1/parrot-windows-x64-preview.zip)**
+**[Download for Mac](https://github.com/willmather95/parrot/releases/download/v0.1.9/Parrot-0.1.9-Mac.zip)** · **[Download for Windows](https://github.com/willmather95/parrot/releases/download/windows-v0.2.1/parrot-windows-x64-preview.zip)**
 
 [Watch the Mac demo](https://parrot-site-two.vercel.app/). No account needed. Skip the green Code button.
 
@@ -26,7 +26,7 @@ The bird in your menu bar lets you pause dictation or open Studio.
 
 Open the bird in the menu bar. Choose **Check for Updates…** or select the version shown there. Finish dictating and save or cancel any phrase edits first. If you installed Parrot with Terminal, keep using the [Terminal installer](docs/guide.md#macos-install).
 
-The next Finder release checks GitHub for updates. Turn off **Check Automatically** in the menu if you prefer. You choose when to install. If you installed an older Finder ZIP, download the new ZIP once it appears here, quit Parrot and replace it in Applications.
+The Finder app checks GitHub for updates. Turn off **Check Automatically** in the menu if you prefer. You choose when to install. If you installed an older Finder ZIP, download the ZIP above, quit Parrot and replace it in Applications.
 
 [How Mac releases are signed](docs/mac-updates.md)
 

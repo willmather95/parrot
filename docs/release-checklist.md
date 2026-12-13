@@ -2,7 +2,7 @@
 
 ## Current proof boundary
 
-The Mac release target is v0.1.8. Windows 0.2.1 is a separate preview
+The Mac release target is v0.1.9. Windows 0.2.1 is a separate preview
 with bundled CPU Parakeet inference. Source changes alone do not mean a public
 Windows package or a notarized Mac release exists.
 
@@ -26,6 +26,8 @@ Windows package or a notarized Mac release exists.
 - On Windows with a standard account, run every runtime gate in windows/README.md.
   CI may run elevated; a green job is not proof of no-admin work-device acceptance.
 - Run an independent code review on the final candidate.
+
+Before publishing the Mac draft, [verify the build digest and sign the ZIP and update feed](mac-updates.md). Check that the download links in the README, guide and website use the same version.
 
 ## Publisher identity
 
@@ -51,15 +53,14 @@ Reference: [Apple Developer ID](https://developer.apple.com/developer-id/) and
 
 ## Updating
 
-Current update delivery is explicit: download a verified release, finish the
-current dictation, and run its installer. Preserve previous-version rollback and
-user preferences. Windows supports portable use or per-user file installation.
-Neither new installer introduces a background auto-updater.
+The Mac Finder app uses [Sparkle](https://sparkle-project.org/documentation/).
+It checks GitHub and waits for the user to choose an update. Verify that an
+active recording, a queued transcript or an unsaved Studio edit blocks a
+restart. Confirm that the user's preferences survive the update.
 
-A future “Check for Updates” feature should show current/latest versions and
-release notes, verify publisher signatures, and wait until capture/inference is
-idle before replacement. Sparkle is a candidate for macOS, but has not been added
-as a dependency. See [Sparkle documentation](https://sparkle-project.org/documentation/).
+People who installed Parrot with Terminal should run the same installer again.
+Windows supports portable use or per-user installation. Keep the previous
+release available for rollback.
 
 ## Publication
 
