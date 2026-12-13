@@ -690,3 +690,24 @@ private final class FakeDictationDeliveryGuard: DictationDeliveryGuard {
     #expect(!granted)
     #expect(!checked)
 }
+
+@Test func injectionPreservesWholeCharactersAcrossEventBoundaries() throws {
+    for character in ["😀", "e\u{301}", "🇫🇷", "👨‍👧‍👦"] {
+        let text = String(repeating: "a", count: 19) + character + "!"
+        let chunks = try #require(TextInjector.eventChunks(for: text))
+        #expect(chunks.count == 2)
+        #expect(chunks[0].count == 19)
+        #expect(chunks.allSatisfy { $0.count <= 20 })
+        #expect(chunks.map { String(decoding: $0, as: UTF16.self) }.joined() == text)
+    }
+    let veryLongCharacter = "a" + String(repeating: "\u{301}", count: 20)
+    #expect(TextInjector.eventChunks(for: "first " + veryLongCharacter) == nil)
+}
+
+@Test func cleanupRejectsUnrelatedAndMalformedWavNames() {
+    let id = UUID().uuidString
+    for name in ["parrot-interview", "parrot-debug-123-\(id)", "parrot-audio-123-meeting",
+                 "parrot-warmup-0-\(id)", "parrot-audio--123-\(id)", "parrot-audio-123-\(id)-copy"] {
+        #expect(ParakeetTranscriber.temporaryInferenceOwnerPID(from: name) == nil)
+    }
+}

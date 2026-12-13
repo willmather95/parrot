@@ -101,7 +101,7 @@ final class SerialAsyncTaskQueue: @unchecked Sendable {
 
 /// Thread-safe bridge for the CLI's blocking subcommands. The daemon must not
 /// advertise itself as running forever while model initialization is hung.
-private final class AsyncResultBox: @unchecked Sendable {
+final class AsyncResultBox: @unchecked Sendable {
     private let lock = NSLock()
     private var result: Result<Void, Error>?
 

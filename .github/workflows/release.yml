@@ -33,10 +33,14 @@ jobs:
           restore-keys: spm-${{ runner.os }}-
 
       - name: build
-        run: swift build -c release --arch arm64
+        run: swift build -c release --arch arm64 --disable-automatic-resolution
 
-      - name: test
-        run: swift test -c release --arch arm64
+      - name: Test the locked dependencies and installer before packaging
+        run: |
+          swift test -c release --arch arm64 --disable-automatic-resolution
+          git diff --exit-code -- Package.resolved
+          bash -n scripts/install.sh
+          bash scripts/tests/test-install-paths.sh
 
       - name: real Parakeet model smoke
         run: .build/arm64-apple-macosx/release/parrot models smoke parakeet-tdt-0.6b-v2

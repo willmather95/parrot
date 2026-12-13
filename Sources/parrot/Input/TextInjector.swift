@@ -102,24 +102,32 @@ enum TextInjector {
         }
     }
 
-    /// Split long strings because Core Graphics limits Unicode payload size.
-    private static func inject(_ text: String) -> Bool {
-        guard !text.isEmpty else { return true }
-
-        let utf16 = Array(text.utf16)
-        let chunkSize = 20
-        var index = 0
-        var eventPairs = [(CGEvent, CGEvent)]()
-
-        while index < utf16.count {
-            let end = min(index + chunkSize, utf16.count)
-            guard let pair = makeInjectionEventPair(
-                chunk: Array(utf16[index ..< end])
-            ) else {
-                return false
+    /// Never split an emoji, combining mark sequence or surrogate pair across
+    /// keyboard events. If one character exceeds the event budget, let the
+    /// caller copy the whole transcript before posting any partial text.
+    static func eventChunks(for text: String) -> [[UniChar]]? {
+        let limit = 20
+        var chunks = [[UniChar]]()
+        var chunk = [UniChar]()
+        for character in text {
+            let units = character.utf16
+            guard units.count <= limit else { return nil }
+            if chunk.count + units.count > limit {
+                chunks.append(chunk)
+                chunk = []
             }
+            chunk.append(contentsOf: units)
+        }
+        if !chunk.isEmpty { chunks.append(chunk) }
+        return chunks
+    }
+
+    private static func inject(_ text: String) -> Bool {
+        guard let chunks = eventChunks(for: text) else { return false }
+        var eventPairs = [(CGEvent, CGEvent)]()
+        for chunk in chunks {
+            guard let pair = makeInjectionEventPair(chunk: chunk) else { return false }
             eventPairs.append(pair)
-            index = end
         }
 
         for (keyDown, keyUp) in eventPairs {

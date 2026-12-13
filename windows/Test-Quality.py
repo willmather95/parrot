@@ -76,7 +76,10 @@ def repeat_with_pauses(source, destination):
         audio = original.readframes(original.getnframes())
     with wave.open(str(destination), 'wb') as output:
         output.setparams(parameters)
-        output.writeframes((audio + b'\x00\x00' * parameters.framerate) * 3)
+        # Always cross the recognizer's 30-second segmentation boundary.
+        repetitions = max(3, 1 + 30 * parameters.framerate // (parameters.nframes + parameters.framerate))
+        output.writeframes((audio + b'\x00\x00' * parameters.framerate) * repetitions)
+    return repetitions
 
 
 def main():
@@ -101,9 +104,9 @@ def main():
     # a pause between complete utterances. The repeated reference is exact.
     source_fixture, source_audio = cases[-1]
     long_audio = options.work / 'long-with-pauses.wav'
-    repeat_with_pauses(source_audio, long_audio)
+    repetitions = repeat_with_pauses(source_audio, long_audio)
     cases.append((dict(source_fixture, id='long-with-pauses',
-                       reference=' '.join([source_fixture['reference']] * 3)), long_audio))
+                       reference=' '.join([source_fixture['reference']] * repetitions)), long_audio))
     for identifier, noise in [('silence', False), ('quiet-noise', True)]:
         audio = options.work / (identifier + '.wav')
         non_speech(audio, noise)
@@ -127,6 +130,8 @@ def main():
         for name in ['audio_seconds', 'load_seconds', 'decode_seconds']:
             if not isinstance(result.get(name), (int, float)) or not math.isfinite(result[name]) or result[name] < 0:
                 raise ValueError('Missing or invalid inference timing: ' + name)
+        if fixture['id'] == 'long-with-pauses' and (type(result.get('chunk_count')) is not int or result['chunk_count'] < 2):
+            raise ValueError('Long fixture did not exercise segmentation')
         expected, actual = words(fixture['reference']), words(result['text'])
         errors = edit_distance(expected, actual)
         wer = errors / len(expected) if expected else (0.0 if not actual else 1.0)

@@ -29,6 +29,7 @@ namespace Parrot.Windows
 
         private readonly AccessibleStatusLabel _statusLabel;
         private readonly Label _detailLabel;
+        private readonly Label _shortcut;
         private readonly Button _toggleButton;
         private readonly Button _cancelButton;
         private readonly Button _quitButton;
@@ -118,7 +119,7 @@ namespace Parrot.Windows
             _statusLabel.Font = OwnFont(20F, FontStyle.Bold);
             _statusLabel.ForeColor = Brand.Cream;
             _statusLabel.Margin = new Padding(0, 0, 0, 9);
-            _statusLabel.SetStatus("Ready", "Nothing is recording.");
+            _statusLabel.SetStatus("Loading", "Nothing is recording.");
             statusPanel.Controls.Add(_statusLabel);
             _detailLabel = MakeLabel("Nothing is recording. Start when you are ready.", 10F, FontStyle.Regular, Brand.Muted);
             _detailLabel.AccessibleName = "Dictation status details";
@@ -150,10 +151,10 @@ namespace Parrot.Windows
             actions.Controls.Add(_quitButton);
             layout.Controls.Add(actions, 0, 3);
 
-            Label shortcut = MakeLabel("Ctrl+Alt+Space toggles recording. Esc cancels.", 9F, FontStyle.Regular, Brand.Cream);
-            shortcut.Margin = new Padding(0, 0, 0, 14);
-            layout.Controls.Add(shortcut, 0, 4);
-            _wrappingLabels.Add(shortcut);
+            _shortcut = MakeLabel("Checking shortcut...", 9F, FontStyle.Regular, Brand.Cream);
+            _shortcut.Margin = new Padding(0, 0, 0, 14);
+            layout.Controls.Add(_shortcut, 0, 4);
+            _wrappingLabels.Add(_shortcut);
             Label processing = MakeLabel("Parakeet TDT 0.6B v2 int8 · CPU processing on this PC.\nClosing the window keeps Parrot in the tray. Use Quit to exit.", 9F, FontStyle.Regular, Brand.Muted);
             processing.Margin = new Padding(0);
             layout.Controls.Add(processing, 0, 5);
@@ -184,7 +185,7 @@ namespace Parrot.Windows
 
             _trayIcon = new NotifyIcon();
             _trayIcon.Icon = _brandIcon;
-            _trayIcon.Text = "Parrot for Windows: Ready";
+            _trayIcon.Text = "Parrot for Windows: Loading";
             _trayIcon.ContextMenuStrip = trayMenu;
             _trayIcon.Visible = !uiSmoke;
             _trayIcon.DoubleClick += delegate { ShowAndActivate(); };
@@ -202,20 +203,14 @@ namespace Parrot.Windows
                 context = new WindowsFormsSynchronizationContext();
             }
 
-            _controller = new ParrotController(this, context);
             _hotkeyRegistered = NativeMethods.RegisterHotKey(
                 Handle,
                 HotkeyId,
                 NativeMethods.ModControl | NativeMethods.ModAlt | NativeMethods.ModNoRepeat,
                 NativeMethods.VkSpace);
-            if (!_hotkeyRegistered)
-            {
-                SetState(
-                    CapturePhase.Blocked,
-                    "Ctrl+Alt+Space is unavailable. Use Start recording or close the conflicting app.",
-                    true,
-                    false);
-            }
+            // Model loading owns the recording controls. Shortcut availability
+            // is independent and must survive every change of capture state.
+            _controller = new ParrotController(this, context);
         }
 
         protected override void WndProc(ref Message message)
@@ -248,6 +243,18 @@ namespace Parrot.Windows
             bool toggleEnabled,
             bool cancelEnabled)
         {
+            RenderState(phase, detail, toggleEnabled, cancelEnabled, _hotkeyRegistered);
+        }
+
+        private void RenderState(CapturePhase phase, string detail, bool toggleEnabled,
+                                 bool cancelEnabled, bool shortcutAvailable)
+        {
+            _shortcut.Text = (shortcutAvailable
+                ? "Ctrl+Alt+Space starts and stops recording."
+                : "Shortcut unavailable. Use Start and Stop recording.")
+                + " Click Cancel to discard. Esc works only in Parrot.";
+            if (phase == CapturePhase.Listening && shortcutAvailable)
+                detail = "Recording on this PC. Press Ctrl+Alt+Space or click Stop recording.";
             string status = PhaseText(phase);
             _statusLabel.SetStatus(status, detail);
             _statusLabel.ForeColor = phase == CapturePhase.Listening || phase == CapturePhase.Blocked
@@ -444,9 +451,9 @@ namespace Parrot.Windows
             CapturePhase[] phases = { CapturePhase.Ready, CapturePhase.Listening, CapturePhase.Finishing, CapturePhase.Blocked };
             string[] details = {
                 "Nothing is recording. Start when you are ready.",
-                "Recording on this PC. Press Ctrl+Alt+Space to finish.",
+                "Recording on this PC. Click Stop recording to finish.",
                 "Processing your speech on this PC. You can still cancel.",
-                "Ctrl+Alt+Space is unavailable. Use Start recording or close the conflicting app."
+                "This field blocks dictation. Choose a normal text field."
             };
             using (MainForm form = new MainForm(true))
             {
@@ -454,9 +461,19 @@ namespace Parrot.Windows
                 form.Show();
                 Application.DoEvents();
                 if (!form._statusLabel.Visible) throw new InvalidOperationException("Native render observer has hidden controls.");
+                form.SetState(CapturePhase.Loading, "Loading model", false, false);
+                if (form._toggleButton.Enabled || form._trayToggleItem.Enabled || form._statusLabel.Text != "Loading")
+                    throw new InvalidOperationException("Model load enabled recording too early.");
                 for (int index = 0; index < phases.Length; index++)
                 {
                     form.SetState(phases[index], details[index], index != 2, index == 1 || index == 2);
+                    form.PerformLayout();
+                    if (!form._shortcut.Text.Contains("Shortcut unavailable") || form._shortcut.Text.Contains("Ctrl+Alt+Space"))
+                        throw new InvalidOperationException("Shortcut conflict was hidden.");
+                    if (index == 0) form.SaveSmokeBitmap(Path.Combine(path, "conflict.png"));
+                    form.RenderState(phases[index], details[index], index != 2, index == 1 || index == 2, true);
+                    if (!form._shortcut.Text.Contains("Ctrl+Alt+Space"))
+                        throw new InvalidOperationException("Available shortcut was hidden.");
                     form.PerformLayout();
                     form.SaveSmokeBitmap(Path.Combine(path, PhaseText(phases[index]).ToLowerInvariant() + ".png"));
                 }
@@ -475,6 +492,7 @@ namespace Parrot.Windows
                     form.CreateControl();
                     form.Show();
                     Application.DoEvents();
+                    form.RenderState(CapturePhase.Listening, details[1], true, true, false);
                     form.PerformLayout();
                     form.SaveSmokeBitmap(Path.Combine(path, "layout-scale-" + ((int)(factor * 100)).ToString() + ".png"));
                 }
@@ -495,6 +513,8 @@ namespace Parrot.Windows
         {
             switch (phase)
             {
+                case CapturePhase.Loading:
+                    return "Loading";
                 case CapturePhase.Listening:
                     return "Listening";
                 case CapturePhase.Finishing:

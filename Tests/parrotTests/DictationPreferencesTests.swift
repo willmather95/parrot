@@ -150,3 +150,18 @@ private func withSettings(_ body: (URL) throws -> Void) throws {
     #expect(try DictationTextRules.apply("I can't and can’t, can-do and can.", preferences: settings)
             == "I can't and can’t, can-do and may.")
 }
+
+@Test func largeValidSnippetsCannotMakeSavedSettingsUnreadable() throws {
+    try withSettings { url in
+        try ParrotSettings.select(modelID: "whisper-base.en", at: url)
+        let original = try Data(contentsOf: url)
+        let text = String(repeating: "🇺🇸", count: 4000)
+        let rules = DictationPreferences(snippets: (0..<65).map { phrase("phrase \($0)", text) })
+        _ = try rules.validated()
+        #expect(throws: DictationPreferencesError.self) {
+            try ParrotSettings.saveDictationPreferences(rules, at: url)
+        }
+        #expect(try Data(contentsOf: url) == original)
+        #expect(try ParrotSettings.dictationPreferences(at: url) == .empty)
+    }
+}

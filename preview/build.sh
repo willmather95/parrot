@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-repo_dir=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+repo_dir=$(CDPATH="" cd -- "$(dirname -- "$0")/.." && pwd)
 app_dir="$repo_dir/preview/.build/ParrotRetroPreview.app"
 mkdir -p "$app_dir/Contents/MacOS"
 cp "$repo_dir/preview/Info.plist" "$app_dir/Contents/Info.plist"

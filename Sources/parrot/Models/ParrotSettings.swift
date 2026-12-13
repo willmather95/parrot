@@ -3,6 +3,8 @@ import Darwin
 
 /// Local-only settings shared by the CLI and Studio. No transcript or audio storage.
 enum ParrotSettings {
+    private static let maxFileBytes = 2_000_000
+
     private struct Values: Codable {
         var selectedModelID: String?
         var dictationPreferences: DictationPreferences?
@@ -66,9 +68,9 @@ enum ParrotSettings {
             let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
             var info = stat()
             guard fstat(fd, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG,
-                  info.st_size <= 2_000_000 else { throw POSIXError(.EFBIG) }
-            let data = try handle.read(upToCount: 2_000_001) ?? Data()
-            guard data.count <= 2_000_000 else { throw POSIXError(.EFBIG) }
+                  info.st_size <= maxFileBytes else { throw POSIXError(.EFBIG) }
+            let data = try handle.read(upToCount: maxFileBytes + 1) ?? Data()
+            guard data.count <= maxFileBytes else { throw POSIXError(.EFBIG) }
             return try JSONDecoder().decode(Values.self, from: data)
         } catch { throw ParrotSettingsError.unreadable(url: source, underlying: error) }
     }
@@ -89,6 +91,11 @@ enum ParrotSettings {
         try change(&values)
         let encoder = JSONEncoder(); encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let data = try encoder.encode(values)
+        // Character limits do not bound UTF-8 or JSON byte counts. Never
+        // replace readable preferences with a file our reader must reject.
+        guard data.count <= maxFileBytes else {
+            throw DictationPreferencesError.invalid("Shorten your snippets to keep settings under 2 MB.")
+        }
         let temporary = directory.appendingPathComponent(".settings-\(UUID().uuidString).tmp")
         let tempFD = Darwin.open(temporary.path, O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC | O_NOFOLLOW, mode_t(0o600))
         guard tempFD >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }

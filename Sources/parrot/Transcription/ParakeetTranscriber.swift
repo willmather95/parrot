@@ -89,21 +89,18 @@ actor ParakeetTranscriber: Transcriber {
         let directory = FileManager.default.temporaryDirectory
         guard let urls = try? FileManager.default.contentsOfDirectory(
             at: directory,
-            includingPropertiesForKeys: [.contentModificationDateKey],
+            includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey],
             options: [.skipsHiddenFiles]
         ) else { return }
 
         for url in urls where url.lastPathComponent.hasPrefix("parrot-") && url.pathExtension == "wav" {
             let name = url.deletingPathExtension().lastPathComponent
 
-            // Current files include their creator PID. warmUp runs before this
-            // actor creates audio, so same-PID files are leftovers from a rare
-            // PID reuse and are safe to remove. Legacy UUID-only names also
-            // belong to an earlier Parrot run.
-            guard let ownerPID = temporaryInferenceOwnerPID(from: name) else {
-                try? FileManager.default.removeItem(at: url)
-                continue
-            }
+            // A prefix alone does not establish ownership. Leave user files,
+            // debug captures, directories and links untouched.
+            guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
+                  values.isRegularFile == true, values.isSymbolicLink == false,
+                  let ownerPID = temporaryInferenceOwnerPID(from: name) else { continue }
             if ownerPID == getpid() {
                 try? FileManager.default.removeItem(at: url)
                 continue
@@ -120,12 +117,14 @@ actor ParakeetTranscriber: Transcriber {
     /// Preserving files owned by another live process prevents concurrent
     /// setup, doctor, smoke, and daemon runs from interrupting one another.
     static func temporaryInferenceOwnerPID(from name: String) -> Int32? {
-        let components = name.split(separator: "-")
-        guard components.count >= 4,
+        let components = name.split(separator: "-", maxSplits: 3, omittingEmptySubsequences: false)
+        guard components.count == 4,
               components[0] == "parrot",
-              components[1] == "audio" || components[1] == "warmup"
+              components[1] == "audio" || components[1] == "warmup",
+              let pid = Int32(components[2]), pid > 0, String(pid) == components[2],
+              UUID(uuidString: String(components[3])) != nil
         else { return nil }
-        return Int32(components[2])
+        return pid
     }
 }
 

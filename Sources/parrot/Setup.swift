@@ -98,7 +98,8 @@ struct Setup: ParsableCommand {
             print("✗ microphone is denied. macOS will not show the prompt again.")
             print("  opening Settings > Privacy & Security > Microphone...")
             openSettings("Privacy_Microphone")
-            print("  enable your terminal, then re-run `parrot setup`.")
+            let host = Bundle.main.bundleURL.pathExtension == "app" ? "Parrot" : "your terminal app"
+            print("  enable \(host), then re-run `parrot setup`.")
             throw ExitCode(1)
         case .notDetermined:
             print("→ requesting microphone access...")
@@ -116,7 +117,8 @@ struct Setup: ParsableCommand {
                 throw ExitCode(1)
             }
         @unknown default:
-            print("? microphone in unknown state")
+            print("✗ could not verify microphone access")
+            throw ExitCode(1)
         }
     }
 

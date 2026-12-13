@@ -48,9 +48,32 @@ try {
 
     & (Join-Path $scratch 'Install.ps1')
     $installedManifest = Get-Content -LiteralPath (Join-Path $destination 'package.json') -Raw | ConvertFrom-Json
-    if ($installedManifest.schema -ne 2 -or ([string] $installedManifest.version) -cne '0.2.0') {
-        throw 'Schema-1 installation did not upgrade to schema 2 version 0.2.0.'
+    if ($installedManifest.schema -ne 2 -or ([string] $installedManifest.version) -cne '0.2.1') {
+        throw 'Schema-1 installation did not upgrade to schema 2 version 0.2.1.'
     }
+    # Replace only the disposable runner fixture with the exact published 0.2.0
+    # package. Do not execute the prior installer or any prior executable.
+    $priorZip = Join-Path $fixtures 'prior.zip'
+    $priorUrl = 'https://github.com/willmather95/parrot/releases/download/windows-v0.2.0/parrot-windows-x64-preview.zip'
+    & curl.exe --fail --location --silent --show-error --retry 2 --max-time 300 --output $priorZip $priorUrl
+    if ($LASTEXITCODE -ne 0) { throw 'Could not download the prior release fixture.' }
+    $priorDigest = 'af0ee661bd7246bc7f3bb8149437edfdb321ff1d15ac4a9057799dd22d15fbbf'
+    if ((Get-FileHash -Algorithm SHA256 -LiteralPath $priorZip).Hash.ToLowerInvariant() -cne $priorDigest) {
+        throw 'Prior release fixture checksum mismatch.'
+    }
+    [IO.Directory]::Move($destination, (Join-Path $fixtures 'first-upgrade'))
+    Expand-Archive -LiteralPath $priorZip -DestinationPath $destination
+    $installedPath = Join-Path $destination 'package.json'
+    $previousRelease = Get-Content -LiteralPath $installedPath -Raw | ConvertFrom-Json
+    if ($previousRelease.version -cne '0.2.0') { throw 'Unexpected prior package.' }
+    & (Join-Path $scratch 'Install.ps1')
+    $upgraded = Get-Content -LiteralPath $installedPath -Raw | ConvertFrom-Json
+    if ($upgraded.version -cne '0.2.1') { throw 'Previous schema-2 installation did not upgrade.' }
+    $candidateHash = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $scratch 'Parrot.exe')).Hash
+    if ((Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $destination 'Parrot.exe')).Hash -cne $candidateHash) {
+        throw 'Upgrade did not install the current executable.'
+    }
+    Write-Host 'PASS: published 0.2.0 package upgrades to 0.2.1'
     $before = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $destination 'Parrot.exe')).Hash
     $process = Start-Process -FilePath (Join-Path $destination 'Parrot.exe') -ArgumentList '--self-test' -Wait -PassThru
     if ($process.ExitCode -ne 0) { throw 'Installed binary self-test failed.' }
@@ -129,16 +152,35 @@ public static class ParrotReopenWindow {
     Copy-Item -LiteralPath $installer -Destination (Join-Path $fixtures 'Install.ps1')
     Copy-Item -LiteralPath $manifestPath -Destination (Join-Path $fixtures 'package.json')
     $originalInstaller = Get-Content -LiteralPath $installer -Raw
+    function Set-TestInstaller([string] $content) {
+        Set-Content -LiteralPath $installer -Encoding UTF8 -Value $content
+        $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+        $installerRecords = @($manifest.files | Where-Object { $_.path -ceq 'Install.ps1' })
+        if ($installerRecords.Count -ne 1) { throw 'Installer manifest record is missing or duplicated.' }
+        $installerRecords[0].bytes = (Get-Item -LiteralPath $installer).Length
+        $installerRecords[0].sha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $installer).Hash.ToLowerInvariant()
+        $manifest | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $manifestPath -Encoding UTF8
+    }
+
+    # A file created during staging must survive and stop the update.
+    $stageCheck = '    $null = Read-Manifest $stage $false'
+    if (-not $originalInstaller.Contains($stageCheck)) { throw 'Staging anchor changed.' }
+    $lateWrite = '    Set-Content -LiteralPath (Join-Path $destination "personal-fixture.txt") -Value "keep"'
+    Set-TestInstaller ($originalInstaller.Replace($stageCheck, $stageCheck + "`r`n" + $lateWrite))
+    $rejected = $false
+    try { & $installer } catch {
+        if ($_.Exception.Message -notlike '*additional item: personal-fixture.txt*') { throw }
+        $rejected = $true
+    }
+    if (-not $rejected -or (Get-Content -LiteralPath $personalFile -Raw).Trim() -cne 'keep') {
+        throw 'A late addition to the previous installation was not preserved.'
+    }
+    Remove-Item -LiteralPath $personalFile -Force
+
     $needle = '    $installed = $true'
     if (-not $originalInstaller.Contains($needle)) { throw 'Rollback fault-injection anchor changed.' }
     $injected = $originalInstaller.Replace($needle, $needle + "`r`n    throw 'Injected post-promotion failure'")
-    Set-Content -LiteralPath $installer -Encoding UTF8 -Value $injected
-    $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
-    $installerRecords = @($manifest.files | Where-Object { $_.path -ceq 'Install.ps1' })
-    if ($installerRecords.Count -ne 1) { throw 'Installer manifest record is missing or duplicated.' }
-    $installerRecords[0].bytes = (Get-Item -LiteralPath $installer).Length
-    $installerRecords[0].sha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $installer).Hash.ToLowerInvariant()
-    $manifest | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $manifestPath -Encoding UTF8
+    Set-TestInstaller $injected
     $rolledBack = $false
     try { & $installer } catch {
         if ($_.Exception.Message -notlike '*Injected post-promotion failure*') { throw }

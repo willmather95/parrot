@@ -5,6 +5,7 @@ namespace Parrot.Windows
     internal enum CapturePhase
     {
         Ready,
+        Loading,
         Listening,
         Finishing,
         Blocked

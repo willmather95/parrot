@@ -59,7 +59,7 @@ try {
     }
     [ordered]@{
         product = 'Parrot.Windows'
-        version = '0.2.0'
+        version = '0.2.1'
         schema = 2
         files = $records
     } | ConvertTo-Json -Depth 4 | Set-Content -Encoding UTF8 -LiteralPath (Join-Path $packageRoot 'package.json')

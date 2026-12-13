@@ -1,7 +1,7 @@
 # Parrot for Windows preview
 
 A Windows companion to [Will's Parrot](https://github.com/willmather95/parrot).
-The **0.2.0 quality preview** uses bundled **Parakeet TDT 0.6B v2 int8** through
+The **0.2.1 quality preview** uses bundled **Parakeet TDT 0.6B v2 int8** through
 sherpa-onnx 1.13.8. Recognition runs locally on the CPU. This replaces the legacy
 Windows speech engine used by preview 0.1.0, and uses the same model family as
 Parrot on Mac. Different runtime and quantization mean identical output is not
@@ -12,7 +12,7 @@ guaranteed. This is an English dictation model with punctuation and casing.
 **No terminal command is needed for portable use. The root README's macOS
 `curl ... | bash` installer is not for Windows.**
 
-1. [Download Parrot for Windows](https://github.com/willmather95/parrot/releases/download/windows-v0.2.0/parrot-windows-x64-preview.zip) (about 481 MB). You do not need a GitHub account.
+1. [Download Parrot for Windows](https://github.com/willmather95/parrot/releases/download/windows-v0.2.1/parrot-windows-x64-preview.zip) (about 481 MB). You do not need a GitHub account.
    On Windows 11 x64 (Intel or AMD), right-click the ZIP and choose **Extract All**
    into a folder you own.
 2. Open `Parrot.exe`. No Python, Node, .NET SDK, service, or driver installation is

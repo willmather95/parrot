@@ -31,7 +31,7 @@ final class MenuBarController {
         menu.autoenablesItems = false
 
         stateLabel = NSMenuItem(
-            title: "idle · press control + fn/globe to record",
+            title: "Ready · Control + Fn/Globe to record",
             action: nil,
             keyEquivalent: ""
         )

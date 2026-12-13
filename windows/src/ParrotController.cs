@@ -138,7 +138,7 @@ namespace Parrot.Windows
             }
             _modelLoading = true;
             _view.SetState(
-                CapturePhase.Ready,
+                CapturePhase.Loading,
                 "Loading the local Parakeet model. Nothing is recording...",
                 false,
                 false);
@@ -193,7 +193,7 @@ namespace Parrot.Windows
                 _recordingLimitTimer.Start();
                 _view.SetState(
                     CapturePhase.Listening,
-                    "Listening. Press Ctrl+Alt+Space or Stop when finished.",
+                    "Listening. Click Stop recording when finished.",
                     true,
                     true);
             }

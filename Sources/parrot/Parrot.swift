@@ -9,7 +9,7 @@ struct Parrot: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "parrot",
         abstract: "Minimal macOS dictation daemon. Press Control + Fn/Globe to record; press again to stop.",
-        version: "0.1.7",
+        version: "0.1.8",
         subcommands: [Run.self, Setup.self, Doctor.self, Models.self, Install.self, LoginLauncher.self],
         defaultSubcommand: Run.self
     )
@@ -49,7 +49,14 @@ struct Run: ParsableCommand {
     var model: String?
 
     func run() throws {
-        if !skipDoctor {
+        let guided = FinderSetup.shouldGuide(
+            isApp: Bundle.main.bundleURL.pathExtension == "app",
+            hasTerminal: isatty(STDIN_FILENO) != 0,
+            arguments: Array(CommandLine.arguments.dropFirst())
+        )
+        if guided {
+            try MainActor.assumeIsolated { try FinderSetup.prepare() }
+        } else if !skipDoctor {
             let checks = DoctorReport.run()
             if !DoctorReport.allOK(checks) {
                 FileHandle.standardError.write(Data("startup checks failed:\n".utf8))
@@ -60,8 +67,26 @@ struct Run: ParsableCommand {
         }
 
         let chosenModel: TranscriptionModel
-        if let id = try (model ?? ParrotSettings.selectedModelID()) {
+        let selectedID: String?
+        do {
+            selectedID = try (model ?? ParrotSettings.selectedModelID())
+        } catch {
+            if guided {
+                try MainActor.assumeIsolated {
+                    try FinderSetup.stop("Parrot cannot read your settings",
+                                         "Your settings are unchanged. Check that you can read Parrot's settings file, then reopen the app.")
+                }
+            }
+            throw error
+        }
+        if let id = selectedID {
             guard let m = ModelRegistry.find(id) else {
+                if guided {
+                    try MainActor.assumeIsolated {
+                        try FinderSetup.stop("The selected speech model is unavailable",
+                                             "Use the version of Parrot that saved your settings or select another model with the command line.")
+                    }
+                }
                 FileHandle.standardError.write(Data("unknown model: \(id)\n".utf8))
                 FileHandle.standardError.write(Data("run `parrot models list` to see options.\n".utf8))
                 throw ExitCode(1)
@@ -78,9 +103,28 @@ struct Run: ParsableCommand {
         let transcriber = makeTranscriber(for: chosenModel)
         do {
             try ensureModelDiskSpace(for: chosenModel)
-            try warmUpSynchronously(transcriber)
+            if guided {
+                try MainActor.assumeIsolated {
+                    try FinderSetup.wait("Preparing dictation",
+                        "The first download needs an internet connection and can take a few minutes. When the bird appears in the menu bar, click in a note and press Control + Fn to start and stop.") { finish in
+                        DispatchQueue.global(qos: .userInitiated).async {
+                            finish(Result { try warmUpSynchronously(transcriber) })
+                        }
+                    }
+                }
+            } else {
+                try warmUpSynchronously(transcriber)
+            }
+        } catch let code as ExitCode {
+            throw code
         } catch {
             FileHandle.standardError.write(Data("warmup failed: \(error)\n".utf8))
+            if guided {
+                try MainActor.assumeIsolated {
+                    try FinderSetup.stop("Parrot could not load the speech model",
+                                         "Check your internet connection and free disk space, then reopen Parrot.")
+                }
+            }
             throw ExitCode(1)
         }
 
@@ -89,7 +133,7 @@ struct Run: ParsableCommand {
         // LaunchAgents can start before AppKit has completed its ordinary app
         // lifecycle. Finish it explicitly so status items and overlay windows
         // are attached to the current GUI session before readiness is reported.
-        app.finishLaunching()
+        if !guided { app.finishLaunching() }
 
         let monitor = HotkeyMonitor(debug: debugHotkey)
         let capture = AudioCapture()
@@ -136,6 +180,12 @@ struct Run: ParsableCommand {
             menuBar.pushLevel(level)
         }
         guard MainActor.assumeIsolated({ menuBar.isReady }) else {
+            if guided {
+                try MainActor.assumeIsolated {
+                    try FinderSetup.stop("Parrot cannot show the menu bar icon",
+                                         "Make room in the menu bar and reopen Parrot.")
+                }
+            }
             FileHandle.standardError.write(Data("ui startup failed: menu bar status item unavailable\n".utf8))
             throw ExitCode(1)
         }
@@ -458,6 +508,12 @@ struct Run: ParsableCommand {
                 }
             }
         } catch {
+            if guided {
+                try MainActor.assumeIsolated {
+                    try FinderSetup.stop("Parrot cannot use the shortcut",
+                                         "Check Accessibility access for Parrot in System Settings, then reopen Parrot.")
+                }
+            }
             FileHandle.standardError.write(Data("failed to register hotkey tap: \(error)\n".utf8))
             FileHandle.standardError.write(Data("run `parrot setup` to configure permissions.\n".utf8))
             throw ExitCode(1)

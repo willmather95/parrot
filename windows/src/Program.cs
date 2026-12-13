@@ -11,8 +11,8 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Local Windows toggle-to-dictate preview with Parakeet")]
 [assembly: AssemblyCompany("Parrot")]
 [assembly: AssemblyProduct("Parrot for Windows")]
-[assembly: AssemblyVersion("0.2.0.0")]
-[assembly: AssemblyFileVersion("0.2.0.0")]
+[assembly: AssemblyVersion("0.2.1.0")]
+[assembly: AssemblyFileVersion("0.2.1.0")]
 
 namespace Parrot.Windows
 {
@@ -146,7 +146,7 @@ namespace Parrot.Windows
 
     internal static class Program
     {
-        internal const string Version = "preview 0.2.0";
+        internal const string Version = "preview 0.2.1";
 
         [STAThread]
         public static int Main(string[] arguments)

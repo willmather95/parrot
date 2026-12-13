@@ -109,7 +109,11 @@ function Read-Manifest([string] $Directory, [bool] $AllowLegacy) {
         }
         $expectedFiles = $legacyFiles
     } elseif ($manifest.schema -eq 2) {
-        if ([string] $manifest.version -ne '0.2.0') { throw 'Unrecognized Parrot package version.' }
+        # The prior release is valid only as an existing installation or backup.
+        $version = [string] $manifest.version
+        if ($version -cne '0.2.1' -and -not ($AllowLegacy -and $version -ceq '0.2.0')) {
+            throw 'Unrecognized Parrot package version.'
+        }
         $seen = @{}
         foreach ($record in @($manifest.files)) {
             $relative = [string] $record.path
@@ -178,19 +182,53 @@ try {
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot $windowsPath) -Destination $target
     }
     $null = Read-Manifest $stage $false
-    if ($hadPrevious) { Move-Item -LiteralPath $destination -Destination $backup; $backedUp = $true }
-    Move-Item -LiteralPath $stage -Destination $destination
+    # Directory.Move refuses an existing target. Move-Item can nest a
+    # concurrent install inside it and put unrelated files at risk.
+    if ($hadPrevious) {
+        [IO.Directory]::Move($destination, $backup)
+        $backedUp = $true
+        # The old folder could have changed while the model was staged.
+        $previous = Read-Manifest $backup $true
+    }
+    [IO.Directory]::Move($stage, $destination)
     $installed = $true
     $null = Read-Manifest $destination $false
 } catch {
     $failure = $_
-    if ($installed) { Remove-Item -LiteralPath $destination -Recurse -Force }
-    if ($backedUp) { Move-Item -LiteralPath $backup -Destination $destination; $backedUp = $false }
+    # A failed verification means we cannot assume this tree is ours.
+    try {
+        if ($installed) {
+            $failed = Join-Path $parent ('.Parrot-failed-' + $token)
+            [IO.Directory]::Move($destination, $failed)
+            Write-Warning "Unverified files retained at $failed. Do not run them."
+        }
+        if ($backedUp) { [IO.Directory]::Move($backup, $destination) }
+    } catch {
+        if ($backedUp) { Write-Warning "Previous installation retained at $backup." }
+        throw "Automatic recovery failed: $_"
+    }
     throw $failure
 } finally {
     if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
 }
-if ($backedUp) { Remove-Item -LiteralPath $backup -Recurse -Force }
+if ($backedUp) {
+    try {
+        # Never recursively erase a former user-visible directory. Delete
+        # verified package files only. Unexpected files keep their parents.
+        $null = Read-Manifest $backup $true
+        $directories = @(Get-ChildItem -LiteralPath $backup -Directory -Recurse -Force |
+            Sort-Object -Property FullName -Descending)
+        foreach ($relative in @($previous.files + @('package.json'))) {
+            $file = Join-Path $backup $relative
+            Assert-NoReparsePoint $file
+            [IO.File]::Delete($file)
+        }
+        foreach ($folder in $directories) { [IO.Directory]::Delete($folder.FullName) }
+        [IO.Directory]::Delete($backup)
+    } catch {
+        Write-Warning "Update installed. Check remaining backup files at $backup."
+    }
+}
 Write-Host "Installed files at $destination"
 Write-Host 'Open Parrot.exe there. This verifies the package, not microphone access or recognition quality.'
 Write-Host 'To update, close Parrot and run Install.ps1 from a new extracted package.'
